@@ -132,11 +132,16 @@ public class CelesteReplayRecorderModule : EverestModule {
         }
 
         InputsEvent inputs = GetInputEvents();
-        if (inputs.Extends(_lastInputsEvent)) {
+        
+        // If the inputs are the same as the previous frame, we can keep the state and increment the frame counter.
+        // Celeste Studio clamps frame times to 9999, so we have to split them into multiple lines if it exceeds 9999
+        // inputs.Extends will always return false if _lastInputsEvent is null
+        if (inputs.Extends(_lastInputsEvent) && _lastInputsEvent.Frames < 9999) {
             _lastInputsEvent.Frames++;
             return;
         }
         
+        // start a new event, and write the old one
         WriteLastEvent();
         _lastInputsEvent = inputs;
     }
