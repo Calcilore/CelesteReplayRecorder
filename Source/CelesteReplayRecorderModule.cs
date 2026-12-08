@@ -24,6 +24,7 @@ public class CelesteReplayRecorderModule : EverestModule {
     private static int _deathCount;
     private static QueuedStreamWriter _replayWriter;
     private static InputsEvent _lastInputsEvent;
+    private static bool _hasEnteredRoom;
 
     public CelesteReplayRecorderModule() {
         Instance = this;
@@ -67,6 +68,9 @@ public class CelesteReplayRecorderModule : EverestModule {
         if (!Settings.Enabled) {
             return;
         }
+        
+        WriteLastEvent();
+        _replayWriter?.CloseQueued();
 
         string path = Path.Combine(Everest.PathGame, Settings.ReplayFolder);
         Directory.CreateDirectory(path);
@@ -87,15 +91,19 @@ public class CelesteReplayRecorderModule : EverestModule {
             mapName += "_C";
         }
 
+        string fileName = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss_") + mapName + ".tas";
+
         _deathCount = 0;
-        _replayWriter = new QueuedStreamWriter(
-            Path.Combine(path, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss_") + mapName + ".tas"));
+        _hasEnteredRoom = false;
+        _replayWriter = new QueuedStreamWriter(Path.Combine(path, fileName));
         if (fromSaveData && session.RespawnPoint.HasValue) {
             _replayWriter.WriteLineQueued($"{loadCommand} {session.Area.SID} {session.RespawnPoint.Value.X} {session.RespawnPoint.Value.Y} 0 0");
         }
         else {
             _replayWriter.WriteLineQueued(loadCommand + " " + session.Area.SID);
         }
+        
+        Logger.Info("ReplayRecorder", $"Starting recording to {fileName}");
     }
 
     private static void LevelExited(Level level, LevelExit exit, LevelExit.Mode mode, Session session, HiresSnow snow) {
@@ -107,9 +115,13 @@ public class CelesteReplayRecorderModule : EverestModule {
         
         _replayWriter?.CloseQueued();
         _replayWriter = null;
+        
+        Logger.Info("ReplayRecorder", "Stopped recording");
     }
 
     private static void RoomEntered(Level level, Player.IntroTypes playerIntro, bool isFromLoader) {
+        _hasEnteredRoom = true;
+        
         // Write the currently active inputs so that the comment will split the event in 2
         WriteLastEvent();
         _replayWriter?.WriteLineQueued("# " + level.Session.LevelData.Name);
@@ -126,8 +138,8 @@ public class CelesteReplayRecorderModule : EverestModule {
 
     private static void Update(Engine.orig_Update orig, Monocle.Engine self, GameTime gameTime) {
         orig(self, gameTime);
-        
-        if (!Settings.Enabled) {
+
+        if (!Settings.Enabled || _replayWriter == null || !_hasEnteredRoom) {
             return;
         }
 
