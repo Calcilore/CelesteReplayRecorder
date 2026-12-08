@@ -14,12 +14,13 @@ public class ButtonInputEvent : InputEvent {
         _button = button;
         _tasChars = tasChars;
         
+        // Keyboard Inputs
         int index = 0;
         foreach (Keys key in button.Binding.Keyboard) {
             if (MInput.Keyboard.Check(key)) {
                 _values.Add(index);
             }
-            
+
             index++;
         }
         
@@ -28,20 +29,23 @@ public class ButtonInputEvent : InputEvent {
             if (Input.ESC.Check) {
                 _values.Add(index);
             }
-            
+
             index++;
         }
-
-        foreach (Buttons padButton in button.Binding.Controller) {
-            if (MInput.GamePads[button.GamepadIndex].Check(padButton, button.Threshold)) {
+        
+        // Mouse inputs (seen as a part of keyboard inputs)
+        foreach (MInput.MouseData.MouseButtons mouseButton in button.Binding.Mouse) {
+            if (MInput.Mouse.Check(mouseButton)) {
                 _values.Add(index);
             }
 
             index++;
         }
 
-        foreach (MInput.MouseData.MouseButtons mouseButton in button.Binding.Mouse) {
-            if (MInput.Mouse.Check(mouseButton)) {
+        // Controller inputs (seen as separate, we reset control index)
+        index = 0;
+        foreach (Buttons padButton in button.Binding.Controller) {
+            if (MInput.GamePads[button.GamepadIndex].Check(padButton, button.Threshold)) {
                 _values.Add(index);
             }
 
