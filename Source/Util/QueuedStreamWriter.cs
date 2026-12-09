@@ -1,4 +1,6 @@
+using System;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 
 namespace Celeste.Mod.CelesteReplayRecorder.Util;
@@ -9,47 +11,48 @@ namespace Celeste.Mod.CelesteReplayRecorder.Util;
 /// operations (as we don't want to block the main thread) and
 /// asynchronous operations (as those aren't queued).
 ///
-/// Copied from https://github.com/SpiritsUnite/CelesteInputHistory/blob/master/InputHistory/QueuedStreamWriter.cs
+/// Inspired by https://github.com/SpiritsUnite/CelesteInputHistory/blob/master/InputHistory/QueuedStreamWriter.cs
 /// </summary>
 public class QueuedStreamWriter(string path) : StreamWriter(path) {
+    private readonly StringBuilder _buffer = new();
     private Task _currentTask;
 
     public void WriteLineQueued(string value) {
-        if (_currentTask == null) {
-            _currentTask = base.WriteLineAsync(value);
-            return;
-        }
-
-        Task task = _currentTask;
-        _currentTask = Task.Run(async () => {
-            await task;
-            await base.WriteLineAsync(value);
-        });
+        _buffer.Append(value);
+        _buffer.Append('\n');
     }
 
-    public void CloseQueued() {
+    private void DoTask(Func<Task> task) {
         if (_currentTask == null) {
-            base.Close();
+            _currentTask = Task.Run(task);
             return;
         }
 
-        Task task = _currentTask;
+        Task current = _currentTask;
         _currentTask = Task.Run(async () => {
-            await task;
-            base.Close();
+            await current;
+            await task();
         });
     }
 
     public void FlushQueued() {
-        if (_currentTask == null) {
-            _currentTask = base.FlushAsync();
-            return;
-        }
-
-        Task task = _currentTask;
-        _currentTask = Task.Run(async () => {
-            await task;
+        string value = _buffer.ToString();
+        _buffer.Clear();
+        
+        DoTask(async () => {
+            await base.WriteAsync(value);
             await base.FlushAsync();
+        });
+    }
+    
+    public void CloseQueued() {
+        string value = _buffer.ToString();
+        _buffer.Clear();
+        
+        DoTask(async () => {
+            await base.WriteAsync(value);
+            await base.FlushAsync();
+            base.Close();
         });
     }
 }
